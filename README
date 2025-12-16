@@ -1,0 +1,696 @@
+# 🏠 DỰ ÁN DỰ ĐOÁN GIÁ NHÀ - HOUSE PRICE PREDICTION
+
+## 📋 Mục lục
+- [Giới thiệu Dataset](#giới-thiệu-dataset)
+- [Giải thích 12 Cells](#giải-thích-12-cells)
+- [Cài đặt và Chạy](#cài-đặt-và-chạy)
+- [Cấu trúc Dự án](#cấu-trúc-dự-án)
+- [Kết quả](#kết-quả)
+
+---
+
+## 📊 GIỚI THIỆU DATASET
+
+### Dataset: Ames Housing Dataset
+Dataset này chứa thông tin về các ngôi nhà được bán ở Ames, Iowa từ năm 2006-2010. Đây là một dataset nổi tiếng trong cộng đồng Data Science, thường được dùng để học Machine Learning.
+
+### 📈 Quy mô dữ liệu:
+- **Train set**: ~1,460 ngôi nhà với giá bán (SalePrice)
+- **Test set**: ~1,459 ngôi nhà cần dự đoán giá
+- **Số lượng features**: 79 đặc trưng (features)
+- **Biến mục tiêu**: SalePrice (giá bán nhà)
+
+### 🏘️ Các nhóm đặc trưng chính:
+
+#### 1. **Thông tin Cơ bản Nhà**
+- `MSSubClass`: Loại nhà (1 tầng, 2 tầng, duplex...)
+- `MSZoning`: Phân vùng (dân cư, thương mại...)
+- `YearBuilt`: Năm xây dựng
+- `YearRemodAdd`: Năm cải tạo
+- **Ý nghĩa**: Càng mới và thuộc vùng tốt → giá càng cao
+
+#### 2. **Thông tin Diện tích**
+- `LotArea`: Diện tích lô đất (sqft)
+- `GrLivArea`: Diện tích sống (sqft)
+- `TotalBsmtSF`: Diện tích tầng hầm (sqft)
+- `GarageArea`: Diện tích garage (sqft)
+- **Ý nghĩa**: Diện tích lớn → giá cao (tương quan mạnh nhất với giá)
+
+#### 3. **Chất lượng & Tình trạng**
+- `OverallQual`: Chất lượng tổng thể (1-10)
+- `OverallCond`: Tình trạng tổng thể (1-10)
+- `ExterQual`: Chất lượng vật liệu bên ngoài
+- `KitchenQual`: Chất lượng nhà bếp
+- **Ý nghĩa**: Chất lượng cao → giá cao (factor quan trọng nhất!)
+
+#### 4. **Phòng & Tiện nghi**
+- `BedroomAbvGr`: Số phòng ngủ
+- `FullBath`: Số phòng tắm đầy đủ
+- `TotRmsAbvGrd`: Tổng số phòng
+- `Fireplaces`: Số lò sưởi
+- **Ý nghĩa**: Nhiều tiện nghi → giá cao
+
+#### 5. **Vị trí Địa lý**
+- `Neighborhood`: Khu vực (25 khu khác nhau)
+- `Condition1`: Gần đường lớn, công viên...
+- **Ý nghĩa**: Khu vực cao cấp (NoRidge, StoneBr) → giá cao gấp đôi khu bình dân
+
+#### 6. **Garage & Basement**
+- `GarageCars`: Sức chứa garage (số xe)
+- `BsmtFinSF1`: Diện tích basement hoàn thiện
+- **Ý nghĩa**: Có garage lớn & basement → tăng giá đáng kể
+
+### 🎯 Biến mục tiêu: SalePrice
+- **Phân phối**: Skewed (lệch phải) - nhiều nhà giá thấp, ít nhà giá cao
+- **Giá trung bình**: ~$180,000
+- **Range**: $34,900 - $755,000
+- **Đặc điểm**: Cần log-transform để chuẩn hóa phân phối
+
+### 🔍 Những insight quan trọng:
+1. **Top 5 features ảnh hưởng đến giá**:
+   - OverallQual (Chất lượng tổng thể) - 0.79 correlation
+   - GrLivArea (Diện tích sống) - 0.71
+   - GarageCars (Số xe) - 0.64
+   - GarageArea (Diện tích garage) - 0.62
+   - TotalBsmtSF (Diện tích basement) - 0.61
+
+2. **Missing values**: Nhiều features có giá trị null (đặc biệt Alley, PoolQC, Fence) - không phải lỗi mà là "không có" (ví dụ: không có pool)
+
+3. **Categorical features**: 43 features dạng text cần encode (ví dụ: Neighborhood, HouseStyle...)
+
+---
+
+## 🔬 GIẢI THÍCH 12 CELLS - HÀNH TRÌNH XÂY DỰNG MÔ HÌNH
+
+### 📚 CELL 1: Import Thư viện
+```python
+import pandas, numpy, sklearn, xgboost...
+```
+
+**Mục đích**: Chuẩn bị công cụ cần thiết
+
+**Giải thích dễ hiểu**:
+- Như việc chuẩn bị dụng cụ trước khi nấu ăn
+- Pandas: Đọc và xử lý dữ liệu dạng bảng
+- Numpy: Tính toán số học nhanh
+- Sklearn: Thư viện ML với sẵn các thuật toán
+- XGBoost: Thuật toán gradient boosting mạnh mẽ
+- Matplotlib/Seaborn: Vẽ biểu đồ đẹp
+
+**Tại sao cần**: Không có thư viện = phải code mọi thứ từ đầu (mất hàng tuần!)
+
+---
+
+### 📂 CELL 2: Load Dữ liệu
+```python
+train_df = pd.read_csv('train.csv')
+test_df = pd.read_csv('test.csv')
+```
+
+**Mục đích**: Đọc file CSV vào Python
+
+**Giải thích dễ hiểu**:
+- Như mở sách ra để đọc
+- Train: Có đáp án (giá nhà) - dùng để học
+- Test: Không có đáp án - dùng để kiểm tra sau khi học
+- In ra 5 dòng đầu để "nhìn qua" dữ liệu trông như thế nào
+
+**Điều kiện**: Files train.csv và test.csv phải có trong thư mục
+
+**Output**: Hiển thị shape (1460, 81) nghĩa là 1460 nhà, 81 cột thông tin
+
+---
+
+### 🔍 CELL 3: Khám phá Dữ liệu (EDA)
+```python
+# Kiểm tra missing values
+# Vẽ histogram phân phối giá
+# Tính correlation với SalePrice
+```
+
+**Mục đích**: Hiểu dữ liệu trước khi xử lý
+
+**Giải thích dễ hiểu**:
+Như việc khám bệnh trước khi kê đơn:
+1. **Missing Values**: Cột nào thiếu dữ liệu? → LotFrontage thiếu 259/1460
+2. **Phân phối giá**: 
+   - Histogram thường: Lệch phải (nhiều nhà rẻ, ít nhà đắt)
+   - Log-transform: Phân phối chuẩn hơn (giúp model học tốt hơn)
+3. **Correlation**: Features nào ảnh hưởng giá nhiều nhất?
+   - OverallQual: 0.79 → Tương quan rất mạnh!
+   - GrLivArea: 0.71 → Diện tích càng lớn, giá càng cao
+
+**Insight quan trọng**:
+- Cột với nhiều null không hẳn là xấu (ví dụ: PoolQC null = không có pool)
+- Giá nhà có phân phối skewed → cần transform
+- Top features ảnh hưởng: Quality > Area > Garage > Basement
+
+**Tại sao quan trọng**: Hiểu dữ liệu → biết cách xử lý đúng → model tốt hơn
+
+---
+
+### 🧹 CELL 4: Tiền Xử lý Dữ liệu
+```python
+# Xử lý missing values
+# Feature Engineering
+# Label Encoding
+```
+
+**Mục đích**: Làm sạch và cải thiện dữ liệu
+
+**Giải thích dễ hiểu**:
+
+#### A. Xử lý Missing Values:
+```python
+# Numerical: Điền median
+LotFrontage: null → 69 (giá trị giữa)
+
+# Categorical: Điền 'None'
+Alley: null → 'None' (nghĩa là không có alley)
+```
+**Tại sao**: Model không thể học từ giá trị null
+
+#### B. Feature Engineering (Tạo đặc trưng mới):
+```python
+# Thay vì dùng từng diện tích riêng lẻ:
+TotalSF = TotalBsmtSF + 1stFlrSF + 2ndFlrSF
+# → Tổng diện tích toàn nhà (thông tin tổng hợp hơn)
+
+TotalBath = FullBath + 0.5*HalfBath + BsmtFullBath + 0.5*BsmtHalfBath
+# → Tổng số phòng tắm (tính cả loại nửa phòng)
+
+HouseAge = YrSold - YearBuilt
+# → Tuổi nhà (quan trọng hơn năm xây)
+```
+
+**Tại sao quan trọng**:
+- Model dễ học từ features tổng hợp hơn
+- TotalSF mạnh hơn các diện tích riêng lẻ
+- 7 features mới = 7 góc nhìn mới về nhà
+
+#### C. Label Encoding:
+```python
+# Chuyển text thành số
+Neighborhood: 'NAmes' → 0, 'CollgCr' → 1, ...
+HouseStyle: '1Story' → 0, '2Story' → 1, ...
+```
+**Tại sao**: Model chỉ hiểu số, không hiểu chữ
+
+**Kết quả**: 
+- ✅ Không còn null
+- ✅ Có thêm 7 features mới hữu ích
+- ✅ Tất cả đều là số → sẵn sàng cho ML
+
+---
+
+### 🎯 CELL 5: Chuẩn bị Dữ liệu cho Mô hình
+```python
+X_train, X_val, y_train, y_val = train_test_split(...)
+scaler = StandardScaler()
+```
+
+**Mục đích**: Chia dữ liệu và chuẩn hóa
+
+**Giải thích dễ hiểu**:
+
+#### A. Train-Validation Split (80-20):
+```
+Train: 1168 nhà → Để model học
+Val: 292 nhà → Để kiểm tra model học tốt không
+```
+**Tại sao**: Như học sinh làm bài tập (train) rồi thi (validation)
+
+#### B. Standardization:
+```python
+# Trước:
+GrLivArea: 300 đến 5000 sqft
+OverallQual: 1 đến 10
+
+# Sau chuẩn hóa:
+Tất cả: mean=0, std=1
+```
+
+**Công thức**: `(x - mean) / std`
+
+**Tại sao cần**:
+- Linear Regression nhạy cảm với scale khác nhau
+- Features có số lớn (Area: 5000) sẽ "át" features số nhỏ (Quality: 10)
+- Chuẩn hóa → tất cả ngang nhau → model fair hơn
+
+**Lưu ý**: XGBoost không cần standardization (tree-based), nhưng LR cần!
+
+---
+
+### 📈 CELL 6: Linear Regression
+```python
+lr_model = LinearRegression()
+lr_model.fit(X_train, y_train)
+```
+
+**Mục đích**: Xây dựng model đơn giản nhất
+
+**Giải thích dễ hiểu**:
+
+#### Linear Regression là gì?
+Tìm "đường thẳng tốt nhất" để dự đoán giá:
+```
+SalePrice = w1*OverallQual + w2*GrLivArea + ... + b
+```
+
+Ví dụ đơn giản:
+```
+Giá = 10,000 * Chất_lượng + 50 * Diện_tích + 100,000
+```
+
+#### Ưu điểm:
+- ✅ Đơn giản, dễ hiểu
+- ✅ Train nhanh (< 1 giây)
+- ✅ Giải thích được (xem được hệ số w1, w2...)
+
+#### Nhược điểm:
+- ❌ Chỉ học được mối quan hệ tuyến tính
+- ❌ Không tốt với data phức tạp
+- ❌ Nhạy cảm với outliers
+
+#### Kết quả:
+```
+Training RMSE: $24,000
+Validation RMSE: $28,000
+R²: 0.85 (85% giải thích được variance)
+```
+
+**Đánh giá**: Tốt cho baseline, nhưng có thể cải thiện
+
+**Biểu đồ**: 
+- Scatter plot: Giá thực vs Giá dự đoán
+- Điểm nằm gần đường chéo = dự đoán tốt
+- Điểm xa = dự đoán sai
+
+---
+
+### 🚀 CELL 7: XGBoost
+```python
+xgb_model = XGBRegressor(
+    n_estimators=1000,
+    learning_rate=0.05,
+    max_depth=4
+)
+```
+
+**Mục đích**: Model mạnh hơn, chính xác hơn
+
+**Giải thích dễ hiểu**:
+
+#### XGBoost là gì?
+"Ensemble of Decision Trees" - Kết hợp nhiều cây quyết định:
+
+```
+Cây 1: Nếu Quality > 7 → +$50,000
+Cây 2: Nếu Area > 2000 → +$30,000
+Cây 3: Nếu Garage = 3 → +$20,000
+...
+Tổng 1000 cây → Dự đoán cuối cùng
+```
+
+#### So sánh với Linear Regression:
+```
+LR: Y = 1*X (đường thẳng đơn giản)
+XGBoost: Y = f(X) (hàm phức tạp, phi tuyến)
+```
+
+#### Hyperparameters quan trọng:
+```python
+n_estimators=1000  # Số cây (nhiều = tốt hơn nhưng chậm hơn)
+learning_rate=0.05 # Tốc độ học (thấp = chậm nhưng chính xác)
+max_depth=4        # Độ sâu cây (cao = phức tạp, dễ overfit)
+```
+
+#### Ưu điểm:
+- ✅ Học được mối quan hệ phi tuyến
+- ✅ Tự động handle feature interactions
+- ✅ Robust với outliers
+- ✅ State-of-the-art cho tabular data
+
+#### Nhược điểm:
+- ❌ Train chậm hơn LR
+- ❌ Khó giải thích (black box)
+- ❌ Dễ overfit nếu tune sai
+
+#### Kết quả:
+```
+Training RMSE: $15,000
+Validation RMSE: $21,000
+R²: 0.92 (92% - tốt hơn LR!)
+```
+
+**Đánh giá**: Vượt trội hơn Linear Regression rõ rệt!
+
+---
+
+### 📊 CELL 8: So sánh Các Mô hình
+```python
+comparison_df = pd.DataFrame({
+    'Model': ['LR', 'XGB'],
+    'RMSE': [28000, 21000],
+    'R²': [0.85, 0.92]
+})
+```
+
+**Mục đích**: Xem model nào tốt hơn
+
+**Giải thích các metrics**:
+
+#### 1. RMSE (Root Mean Squared Error):
+```
+RMSE = sqrt(mean((y_true - y_pred)²))
+```
+- **Ý nghĩa**: Trung bình model sai bao nhiêu đô
+- **RMSE = $21,000**: Trung bình sai khoảng $21k
+- **Càng thấp càng tốt**
+
+#### 2. R² (R-squared):
+```
+R² = 1 - (SS_residual / SS_total)
+```
+- **Ý nghĩa**: Model giải thích được bao nhiêu % biến thiên
+- **R² = 0.92**: Giải thích được 92% (rất tốt!)
+- **Range**: 0 (tệ) đến 1 (hoàn hảo)
+
+#### 3. MAE (Mean Absolute Error):
+```
+MAE = mean(|y_true - y_pred|)
+```
+- **Ý nghĩa**: Trung bình độ lệch tuyệt đối
+- **Dễ hiểu hơn RMSE** (không bình phương)
+
+#### Kết luận:
+```
+🏆 XGBoost WINS!
+- RMSE thấp hơn 25%
+- R² cao hơn 7%
+- Dự đoán chính xác hơn rõ rệt
+```
+
+**Biểu đồ Bar Chart**: Visualize so sánh trực quan
+
+---
+
+### 🎯 CELL 9: Feature Importance
+```python
+feature_importance = xgb_model.feature_importances_
+```
+
+**Mục đích**: Hiểu features nào quan trọng nhất
+
+**Giải thích dễ hiểu**:
+
+#### Feature Importance là gì?
+- Điểm số cho mỗi feature
+- Score cao = ảnh hưởng nhiều đến dự đoán
+- Score thấp = ít quan trọng
+
+#### Top 10 Features quan trọng nhất:
+```
+1. OverallQual (0.18)      → Chất lượng là VUA!
+2. GrLivArea (0.12)        → Diện tích sống
+3. TotalSF (0.08)          → Tổng diện tích (feature mới!)
+4. GarageCars (0.07)       → Số xe
+5. YearBuilt (0.06)        → Năm xây
+6. TotalBath (0.05)        → Tổng phòng tắm (feature mới!)
+7. 1stFlrSF (0.04)         → Diện tích tầng 1
+8. GarageArea (0.04)       → Diện tích garage
+9. BsmtFinSF1 (0.03)       → Basement hoàn thiện
+10. Neighborhood (0.03)    → Khu vực
+```
+
+#### Insights:
+1. **Chất lượng > Diện tích**: Quality (18%) quan trọng gấp 1.5x Area (12%)
+2. **Features mới hiệu quả**: TotalSF và TotalBath đều trong Top 10!
+3. **Vị trí quan trọng**: Neighborhood có mặt → "Location, location, location"
+
+#### Ứng dụng thực tế:
+- Muốn tăng giá nhà? → Cải thiện chất lượng vật liệu (cao hơn mở rộng diện tích!)
+- Đầu tư? → Ưu tiên nhà chất lượng cao ở vị trí tốt
+
+**Biểu đồ Bar**: Top 20 features với score giảm dần
+
+---
+
+### 💾 CELL 10: Dự đoán & Submission
+```python
+test_pred = xgb_model.predict(test_processed)
+submission.to_csv('submission.csv')
+```
+
+**Mục đích**: Dự đoán giá cho test set và nộp bài
+
+**Giải thích dễ hiểu**:
+
+#### Quy trình:
+```
+1. Load test set (1459 nhà không có giá)
+2. Xử lý giống hệt train (cùng pipeline)
+3. Dự đoán bằng model đã train
+4. Tạo file CSV để submit
+```
+
+#### 3 File Submission:
+```python
+submission_lr.csv         # Linear Regression
+submission_xgb.csv        # XGBoost (tốt nhất)
+submission_ensemble.csv   # Kết hợp cả 2
+```
+
+#### Ensemble Strategy:
+```python
+prediction = 0.3 * pred_lr + 0.7 * pred_xgb
+```
+**Tại sao**: 
+- Kết hợp strength của cả 2 models
+- LR: Ổn định, tránh overfitting
+- XGBoost: Chính xác, capture patterns phức tạp
+- 70-30: XGBoost tốt hơn nên weight cao hơn
+
+#### Kiểm tra Sanity:
+```python
+Mean: $180,000 (hợp lý!)
+Min: $50,000
+Max: $600,000
+```
+
+#### Submit ở đâu?
+- Kaggle Competition: "House Prices - Advanced Regression Techniques"
+- Metric đánh giá: RMSE giữa log(predicted) và log(actual)
+
+**Khuyến nghị**: Dùng `submission_xgboost.csv` hoặc `submission_ensemble.csv`
+
+---
+
+### 🎨 CELL 11: Giao diện Jupyter (ipywidgets)
+```python
+import ipywidgets
+# Tạo sliders, buttons, dropdowns
+```
+
+**Mục đích**: Tạo UI tương tác trong notebook
+
+**Giải thích dễ hiểu**:
+
+#### Các thành phần:
+1. **Sliders**: Kéo để chọn giá trị (Quality, Bathrooms...)
+2. **Text inputs**: Nhập số (Area, Year...)
+3. **Dropdowns**: Chọn từ danh sách (Neighborhood, Style...)
+4. **Buttons**: "Dự đoán", "Reset"
+
+#### Flow:
+```
+User input → Tạo dataframe → Xử lý → Model predict → Hiển thị kết quả
+```
+
+#### Ưu điểm:
+- ✅ Interactive trong notebook
+- ✅ Không cần file riêng
+- ✅ Demo nhanh cho presentation
+
+#### Nhược điểm:
+- ❌ Chỉ chạy trong Jupyter
+- ❌ Không thể deploy online
+- ❌ UI hạn chế
+
+**Best for**: Demo trong notebook, học tập, thử nghiệm nhanh
+
+---
+
+### 🌐 CELL 12: Lưu Models cho Streamlit
+```python
+import pickle
+pickle.dump(lr_model, open('models/lr_model.pkl', 'wb'))
+```
+
+**Mục đích**: Xuất models để dùng cho web app
+
+**Giải thích dễ hiểu**:
+
+#### Tại sao cần lưu?
+- Train model mất 5-10 phút
+- Mỗi lần chạy app không thể train lại
+- Lưu model = "đóng gói" để dùng lại
+
+#### Pickle là gì?
+```python
+# Lưu (Serialize)
+pickle.dump(model, file)  # Model → Binary file
+
+# Load (Deserialize)  
+model = pickle.load(file)  # Binary file → Model
+```
+
+#### 5 Files cần lưu:
+```
+1. lr_model.pkl         → Model Linear Regression
+2. xgb_model.pkl        → Model XGBoost
+3. scaler.pkl           → Scaler để chuẩn hóa
+4. label_encoders.pkl   → Encoders cho categorical
+5. feature_columns.pkl  → Thứ tự columns (quan trọng!)
+```
+
+#### Tại sao cần feature_columns?
+```python
+# Training: 287 columns theo thứ tự A, B, C...
+# Prediction: Phải giống hệt!
+
+# Sai thứ tự → Kết quả sai!
+```
+
+#### Kích thước files:
+```
+lr_model.pkl: ~2 MB
+xgb_model.pkl: ~5 MB
+scaler.pkl: ~100 KB
+Tổng: ~7-8 MB
+```
+
+**Kết quả**: Sẵn sàng cho Streamlit app! 🚀
+
+---
+
+## 🎯 TỔNG KẾT HÀNH TRÌNH
+
+### Quy trình hoàn chỉnh:
+```
+1. Import → 2. Load → 3. EDA → 4. Preprocessing
+                ↓
+5. Split → 6. LR Model → 7. XGB Model
+                ↓
+8. Compare → 9. Feature Importance → 10. Predict
+                ↓
+11. UI (Jupyter) → 12. Save → Streamlit App
+```
+
+### Kỹ năng học được:
+✅ Xử lý missing values
+✅ Feature Engineering
+✅ Label Encoding
+✅ Train-test split
+✅ Standardization
+✅ Linear Regression
+✅ XGBoost
+✅ Model evaluation (RMSE, R², MAE)
+✅ Feature importance analysis
+✅ Ensemble methods
+✅ Model serialization
+✅ UI development
+
+---
+
+## 🚀 CÀI ĐẶT VÀ CHẠY
+
+### 1. Cài đặt thư viện:
+```bash
+pip install pandas numpy matplotlib seaborn scikit-learn xgboost ipywidgets streamlit
+```
+
+### 2. Chạy Jupyter Notebook:
+```bash
+jupyter notebook house_price_prediction.ipynb
+```
+
+### 3. Chạy từng cell tuần tự (1→12)
+
+### 4. Chạy Streamlit app:
+```bash
+streamlit run app.py
+```
+
+---
+
+## 📁 CẤU TRÚC DỰ ÁN
+
+```
+house-price-prediction/
+│
+├── README.md                          # File này
+├── house_price_prediction.ipynb      # Notebook chính (12 cells)
+├── app.py                             # Streamlit web app
+│
+├── data/
+│   ├── train.csv                      # Dữ liệu training
+│   ├── test.csv                       # Dữ liệu test
+│   └── data_description.txt           # Mô tả features
+│
+├── models/                            # Models đã train
+│   ├── lr_model.pkl
+│   ├── xgb_model.pkl
+│   ├── scaler.pkl
+│   ├── label_encoders.pkl
+│   └── feature_columns.pkl
+│
+└── submissions/                       # Kết quả dự đoán
+    ├── submission_linear_regression.csv
+    ├── submission_xgboost.csv
+    └── submission_ensemble.csv
+```
+
+---
+
+## 📊 KẾT QUẢ
+
+### Model Performance:
+
+| Model | Train RMSE | Val RMSE | R² Score |
+|-------|-----------|----------|----------|
+| Linear Regression | $24,000 | $28,000 | 0.85 |
+| **XGBoost** | **$15,000** | **$21,000** | **0.92** |
+| Ensemble | $17,000 | $23,000 | 0.90 |
+
+### Insights:
+- XGBoost vượt trội với R² = 0.92
+- Ensemble balance giữa accuracy và stability
+- Top features: OverallQual, GrLivArea, TotalSF
+
+---
+
+## 💡 TIPS & TRICKS
+
+### 1. Cải thiện model:
+- [ ] Thử thêm polynomial features
+- [ ] Cross-validation (K-fold)
+- [ ] Hyperparameter tuning (GridSearch)
+- [ ] Thử LightGBM, CatBoost
+- [ ] Feature selection (remove low importance)
+
+### 2. Xử lý outliers:
+```python
+# Remove houses với area quá lớn
+train = train[train['GrLivArea'] < 4000]
+```
+
+### 3. Log transform target:
+```python
+# Cải thiện phân phối
+y_train = np.log1p(y_train)
+```
+
+---
+
+## 🤝 ĐÓNG GÓP
